@@ -4,7 +4,7 @@ An independent Android client by M0Sheng for connecting to a SoftEther VPN serve
 
 The app requires **Android 16 or later**. Choose English, Simplified Chinese, or Japanese in **Settings → Appearance & shortcuts → App language**.
 
-The [v1.8.69 prerelease](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/releases/tag/v1.8.69) includes five signed APKs and the SHA-256 checksums. Choose the APK for your device architecture (`armeabi-v7a`, `arm64-v8a`, `x86`, or `x86_64`), or use `-universal.apk` for all four. The app ID is `io.github.m0sheng.unofficialsoftethervpn`.
+The [v1.8.70 prerelease](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/releases/tag/v1.8.70) includes five signed APKs and the SHA-256 checksums. Choose the APK for your device architecture (`armeabi-v7a`, `arm64-v8a`, `x86`, or `x86_64`), or use `-universal.apk` for all four. The app ID is `io.github.m0sheng.unofficialsoftethervpn`.
 
 ## Move from an earlier build
 
@@ -26,7 +26,7 @@ On some systems, such as HyperOS, the Wi-Fi icon may show an exclamation mark wh
 
 Both modes use the native SoftEther v4.44-9807-rtm core. The Rust TUN engine batches IP and Ethernet I/O and handles IPv4 DHCP/ARP and IPv6 SLAAC and neighbor discovery. Kotlin manages the Android VPN interface, routing preferences, and the app. App-managed connections default to TCP/TLS with UDP acceleration disabled. LAN access across subnets and access to the public internet depend on the VPN-side gateway, routes, and server configuration. The client adds no NAT.
 
-When Android switches between Wi-Fi and mobile data, app-managed TAP and TUN sessions reconnect automatically after the new network becomes usable. Existing transfers may pause while the session is rebuilt. If the connection fails, **Home** shows the reason and the SoftEther error code when available. Tap **Reconnect** to try again.
+App-managed TAP and TUN sessions reconnect automatically after an unexpected transport loss or a switch between Wi-Fi and mobile data. **Settings → Traffic routing → Automatic reconnect limit** sets the maximum number of attempts, from 0 to 10. The default is 3. Select 0 for manual reconnection. The counter resets after the connection is stable. Existing transfers may pause while the session is rebuilt. If a failure requires your attention or the limit is reached, **Home** shows the reason and the SoftEther error code when available.
 
 ## Profiles and certificates
 

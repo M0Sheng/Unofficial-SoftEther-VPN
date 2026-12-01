@@ -73,6 +73,8 @@ internal class TunNativeSession(context: Context, private val config: Config, pr
 
     override fun close() = requestStop(null)
 
+    fun frameChannelClosed(error: ManagedSessionLostException) = requestStop(error)
+
     fun connectionFailure(): Throwable? = synchronized(lock) {
         stopReason?.takeIf { it is NativeSessionFailure || it is PhysicalUnderlayLostException }
     }
@@ -81,7 +83,11 @@ internal class TunNativeSession(context: Context, private val config: Config, pr
         val probe: TapTlsPreflight?
         val worker: Thread?
         synchronized(lock) {
-            if (stopping) return
+            if (stopping) {
+                // Ethernet may close before the process output reader sees the actual VPN error.
+                if (error is NativeSessionFailure && stopReason is ManagedSessionLostException) stopReason = error
+                return
+            }
             stopReason = error
             stopping = true
             worker = owner
@@ -179,14 +185,19 @@ internal class TunNativeSession(context: Context, private val config: Config, pr
             val daemonExited = daemon?.let(::stopProcess) ?: true
             val commandsExited = workspace?.closeCommand() ?: true
             output?.let { runCatching { it.join(500) } }
+            val processesExited = daemonExited && commandsExited
             val (probe, report) = synchronized(lock) {
-                val report = stopReason ?: failure.takeUnless { stopping }
+                val original = stopReason ?: failure.takeUnless { stopping }
+                val report = if (original != null && !processesExited) {
+                    IllegalStateException(app.getString(R.string.network_runtime_log_tun_process_exit_timeout))
+                } else original
+                stopReason = report
                 stopping = true
                 owner = null
                 (preflight to report).also { preflight = null }
             }
             runCatching { probe?.close() }
-            if (daemonExited && commandsExited) {
+            if (processesExited) {
                 workspace?.let {
                     if (!it.directory.deleteRecursively()) record("WARN", "TUN_NATIVE", app.getString(R.string.network_runtime_log_tun_cleanup_failed))
                 }
@@ -234,15 +245,13 @@ internal class TunNativeSession(context: Context, private val config: Config, pr
         val deadline = started + TimeUnit.SECONDS.toNanos(45)
         var latest = "phase=unavailable"
         while (System.nanoTime() < deadline) {
-            val result = files.command(child, "AccountStatusGet home", csv = true)
-            val rows = NativeCoreRunner.csvRows(result.output)
-            val state = accountState(result.exitCode, rows)
-            val report = "phase=$state exit=${result.exitCode}"
+            val account = NativeAccountStatus(files.command(child, "AccountStatusGet home", csv = true))
+            val report = account.diagnostic
             if (report != latest) {
                 latest = report
                 record("DEBUG", "NATIVE_SESSION_STATE", "mode=TUN $report elapsed_ms=${elapsedMs(started)}")
             }
-            if (state == "established") return rows
+            if (account.established) return account.rows
             Thread.sleep(500)
         }
         record("WARN", "NATIVE_SESSION_STATE", "mode=TUN outcome=timeout $latest elapsed_ms=${elapsedMs(started)}")
@@ -250,22 +259,27 @@ internal class TunNativeSession(context: Context, private val config: Config, pr
     }
 
     private fun monitorAccount(files: Workspace, child: Process, securityReader: NativeConnectionSecurityReader) {
+        fun readStatus(): NativeAccountStatus = try {
+            NativeAccountStatus(files.command(child, "AccountStatusGet home", csv = true))
+        } catch (error: IOException) {
+            if (stopping || child.isAlive) throw error
+            throw ManagedSessionLostException(app.getString(R.string.network_runtime_error_tun_client_exit, child.exitValue()))
+        }
         while (true) {
             Thread.sleep(2_000)
-            val result = files.command(child, "AccountStatusGet home", csv = true)
-            val rows = NativeCoreRunner.csvRows(result.output)
-            val state = accountState(result.exitCode, rows)
-            if (state != "established") {
-                publishSecurity(null)
-                record("WARN", "NATIVE_SESSION_STATE", "mode=TUN outcome=lost phase=$state exit=${result.exitCode}")
-                throw IOException(app.getString(R.string.error_session_disconnected))
+            val account = readRunningAccountStatus(::readStatus) { pending ->
+                record("WARN", "NATIVE_SESSION_STATE", "mode=TUN outcome=checking ${pending.diagnostic}")
+                Thread.sleep(NATIVE_ACCOUNT_LOSS_CONFIRMATION_MILLIS)
+                checkRunning()
             }
-            publishSecurity(securityReader.read(rows))
+            if (!account.established) {
+                publishSecurity(null)
+                record("WARN", "NATIVE_SESSION_STATE", "mode=TUN outcome=lost ${account.diagnostic}")
+                throw ManagedSessionLostException(app.getString(R.string.error_session_disconnected))
+            }
+            publishSecurity(securityReader.read(account.rows))
         }
     }
-
-    private fun accountState(exitCode: Int, rows: Map<String, String>): String =
-        if (exitCode != 0) "rpc-error" else nativeAccountPhase(rows["Session Status"])
 
     private fun publishSecurity(security: NativeConnectionSecurity?) {
         if (stopping || security == connectionSecurity) return

@@ -1,10 +1,13 @@
 package kittoku.mvc.nativecore
 
 import kittoku.mvc.control.DiagnosticLog
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 internal class NativeSessionFailure(val code: Int, val peerClosed: Boolean = false) :
     Exception(if (peerClosed) "SoftEther peer closed the connection (error $code)" else "SoftEther session failed (error $code)")
+
+internal class ManagedSessionLostException(message: String) : IOException(message)
 
 /** Read the app-managed account's terminal result independently of log collection. */
 internal fun nativeSessionFailure(line: String): NativeSessionFailure? {
@@ -26,6 +29,26 @@ internal fun nativeAccountPhase(status: String?): String = when (status) {
     "Idle" -> "idle"
     null -> "unavailable"
     else -> "other"
+}
+
+internal class NativeAccountStatus(result: NativeCoreRunner.CommandResult) {
+    val rows = NativeCoreRunner.csvRows(result.output)
+    val phase = if (result.exitCode == 0) nativeAccountPhase(rows["Session Status"]) else "rpc-error"
+    val established = phase == "established"
+    val diagnostic = "phase=$phase exit=${result.exitCode}"
+}
+
+internal const val NATIVE_ACCOUNT_LOSS_CONFIRMATION_MILLIS = 500L
+
+/** A single missing local RPC result does not prove that a running session has ended. */
+internal inline fun readRunningAccountStatus(
+    read: () -> NativeAccountStatus,
+    onUnconfirmed: (NativeAccountStatus) -> Unit,
+): NativeAccountStatus {
+    val status = read()
+    if (status.established) return status
+    onUnconfirmed(status)
+    return read()
 }
 
 internal fun nativeOutputLevel(line: String): String =

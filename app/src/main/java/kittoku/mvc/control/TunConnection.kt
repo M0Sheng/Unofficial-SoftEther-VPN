@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import io.github.m0sheng.unofficialsoftethervpn.link.FrameEndpoint
 import kittoku.mvc.R
+import kittoku.mvc.nativecore.ManagedSessionLostException
 import kittoku.mvc.nativecore.TunNativeSession
 import kittoku.mvc.network.IPv4Cidr
 import kittoku.mvc.network.ipv4Bytes
@@ -118,7 +119,10 @@ internal class TunConnection(private val connection: ConnectionContext) {
         )
         try {
             packets.run()
-            if (!closing.get()) kill(IOException(service.getString(R.string.network_runtime_error_native_ethernet_closed)))
+            if (!closing.get()) transport.frameChannelClosed(
+                ManagedSessionLostException(service.getString(R.string.network_runtime_error_native_ethernet_closed)))
+        } catch (error: ManagedSessionLostException) {
+            if (!closing.get()) transport.frameChannelClosed(error)
         } finally {
             attempt.cancel()
         }

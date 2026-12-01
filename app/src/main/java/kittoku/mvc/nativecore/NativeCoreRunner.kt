@@ -76,6 +76,7 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
     @Volatile private var ownerThread: Thread? = null
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var managementReady = false
+    @Volatile private var managedAccountEstablished = false
     @Volatile private var createdTap: ManagedTapIdentity? = null
     @Volatile var connectionSecurity: NativeConnectionSecurity? = null
         get() = if (closed.get()) null else field
@@ -141,7 +142,7 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
         replaceRuntimeFile("lang.config") { it.writeBytes("en\n".toByteArray()) }
         status(app.getString(R.string.network_runtime_status_starting_tap))
         val process = spawn(rootCommand(listOf(clientBinary.path, "androidsvc"), bindUnderlay = true))
-        Thread({
+        val outputReader = Thread({
             runCatching {
                 process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                     lines.forEach(::handleNativeOutput)
@@ -153,7 +154,12 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
         Thread({
             val code = process.waitFor()
             synchronized(lifecycleLock) { processes.remove(process) }
-            if (!closed.get()) finish(IOException(app.getString(R.string.network_runtime_error_tap_client_exit, code)))
+            if (!closed.get()) {
+                // Prefer any terminal marker already written by the child before it exited.
+                outputReader.join(NATIVE_ACCOUNT_LOSS_CONFIRMATION_MILLIS)
+                val message = app.getString(R.string.network_runtime_error_tap_client_exit, code)
+                finish(if (managedAccountEstablished) ManagedSessionLostException(message) else IOException(message))
+            }
         }, "homevpn-native-wait").also { it.isDaemon = true; it.start() }
         var authenticated = false
         var firstProbeFailureLogged = false
@@ -196,12 +202,10 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
             var connected = false
             var lastState = "phase=unavailable"
             while (!closed.get() && System.nanoTime() < deadline) {
-                val result = command("AccountStatusGet home", csv = true)
-                val state = csvRows(result.output)["Session Status"]
-                connected = result.exitCode == 0 && state == "Connection Completed (Session Established)"
+                val account = readAccountStatus()
+                connected = account.established
                 if (DiagnosticLog.isCollectionEnabled()) {
-                    val phase = if (result.exitCode == 0) nativeAccountPhase(state) else "rpc-error"
-                    val nextState = "phase=$phase exit=${result.exitCode}"
+                    val nextState = account.diagnostic
                     if (nextState != lastState) {
                         val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
                         DiagnosticLog.record("DEBUG", "NATIVE_SESSION_STATE",
@@ -222,9 +226,22 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
         val securityReader = NativeConnectionSecurityReader(config.verifiedLeafPem, config.certificateSha256)
         var wasConnected: Boolean? = null
         while (!closed.get()) {
-            val result = command("AccountStatusGet home", csv = true)
-            val rows = csvRows(result.output)
-            val connected = result.exitCode == 0 && rows["Session Status"] == "Connection Completed (Session Established)"
+            val account = if (wasConnected == true && config.autoProvision) {
+                readRunningAccountStatus(::readAccountStatus) { pending ->
+                    DiagnosticLog.record("WARN", "NATIVE_SESSION_STATE",
+                        "mode=TAP outcome=checking ${pending.diagnostic}", config.sessionId)
+                    // Let the native terminal marker arrive and rule out a transient local RPC failure.
+                    Thread.sleep(NATIVE_ACCOUNT_LOSS_CONFIRMATION_MILLIS)
+                    checkOpen()
+                }
+            } else readAccountStatus()
+            val rows = account.rows
+            val connected = account.established
+            if (!connected && wasConnected == true && config.autoProvision) {
+                DiagnosticLog.record("WARN", "NATIVE_SESSION_STATE",
+                    "mode=TAP outcome=lost ${account.diagnostic}", config.sessionId)
+                throw ManagedSessionLostException(app.getString(R.string.error_session_disconnected))
+            }
             val security = if (connected) securityReader.read(rows) else null
             if (security != connectionSecurity) {
                 connectionSecurity = security
@@ -242,14 +259,9 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
                 val tap = createdTap?.takeIf(ManagedTapIdentity::isCurrent)
                     ?: throw IOException(app.getString(R.string.network_runtime_error_tap_adapter_not_detected))
                 checkOpen()
+                if (config.autoProvision) managedAccountEstablished = true
                 status(app.getString(R.string.network_runtime_status_tap_android_configuring))
                 main.post { if (!closed.get()) callbacks.onReady(tap.name, tap.index) }
-            } else if (!connected && wasConnected == true && config.autoProvision) {
-                // The native client publishes its terminal code before making the account inactive.
-                // Give the output reader time to consume it before handling an external disconnect.
-                Thread.sleep(500)
-                checkOpen()
-                throw IOException(app.getString(R.string.error_session_disconnected))
             } else if (!connected && wasConnected != false && !config.autoProvision) {
                 if (wasConnected == true) main.post { if (!closed.get()) callbacks.onAccountDisconnected() }
                 status(app.getString(R.string.native_management_server_disconnected))
@@ -258,6 +270,8 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
             Thread.sleep(2_000)
         }
     }
+
+    private fun readAccountStatus() = NativeAccountStatus(command("AccountStatusGet home", csv = true))
 
     private fun handleNativeOutput(line: String) {
         val failure = if (config.autoProvision) nativeSessionFailure(line) else null
@@ -459,9 +473,10 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
                 process.waitFor(20, TimeUnit.SECONDS)
             }
             val safeError = when {
-                error is NativeSessionFailure -> error
                 !allExited -> NativeCommandException(app.getString(R.string.network_runtime_error_previous_tap_process_alive))
+                error is NativeSessionFailure -> error
                 error is PhysicalUnderlayLostException -> error
+                error is ManagedSessionLostException -> error
                 error is IOException -> IOException(sanitize(error.message ?: error.javaClass.simpleName))
                 error != null -> NativeCommandException(sanitize(error.message ?: error.javaClass.simpleName))
                 else -> null

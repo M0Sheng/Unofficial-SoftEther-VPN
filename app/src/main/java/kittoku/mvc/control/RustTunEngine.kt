@@ -1,8 +1,10 @@
 package kittoku.mvc.control
 
 import android.os.SystemClock
+import android.system.OsConstants
 import kittoku.mvc.R
 import kittoku.mvc.i18n.appText
+import kittoku.mvc.nativecore.ManagedSessionLostException
 import kittoku.mvc.routing.TunDestinationFamilyRoutes
 import java.io.Closeable
 import java.io.IOException
@@ -81,6 +83,9 @@ internal class RustTunEngine(
     fun step(tunFd: Int, mtu: Int, resetQueues: Boolean): Boolean {
         check(handle != 0L)
         val result = nativeStep(handle, frameFd, tunFd, mtu, resetQueues, SystemClock.elapsedRealtime(), status)
+        if (result == -OsConstants.EPIPE || result == -OsConstants.ECONNRESET) {
+            throw ManagedSessionLostException(appText(R.string.network_runtime_error_native_ethernet_closed))
+        }
         if (result != 0) throw IOException(appText(R.string.network_runtime_error_tun_engine_forward, -result))
         status.rewind()
         receivedBytes = status.int

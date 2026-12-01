@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_auto_reconnect_limit">Automatic reconnect limit</string>
+    <string name="pref_auto_reconnect_manual">0 (manual reconnect)</string>
+    <plurals name="pref_auto_reconnect_attempts">
+        <item quantity="one">%d attempt</item>
+        <item quantity="other">%d attempts</item>
+    </plurals>
+</resources>

@@ -35,6 +35,7 @@ import kittoku.mvc.network.physicalUnderlay
 import kittoku.mvc.routing.AppRoutingSettings
 import kittoku.mvc.routing.RoutingBypassSettings
 import kittoku.mvc.preference.MvcPreference
+import kittoku.mvc.preference.ReconnectLimit
 import kittoku.mvc.preference.accessor.getIntPrefValue
 import kittoku.mvc.preference.accessor.setBooleanPrefValue
 import kittoku.mvc.profile.ConnectionPhase
@@ -71,6 +72,8 @@ private enum class SessionNotice(val channel: String, val id: Int, val importanc
 }
 
 internal class SoftEtherVpnService : VpnService() {
+    private data class ReconnectPlan(val reason: String, val earliestStart: Long, val networkChanged: Boolean)
+
     private val notices by lazy { getSystemService(NotificationManager::class.java) }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var client: TunConnection? = null
@@ -80,13 +83,16 @@ internal class SoftEtherVpnService : VpnService() {
     private var currentRequestSequence = 0L
     private var underlayMonitor: PhysicalUnderlayMonitor? = null
     private var waitingForUnderlay = false
+    private val reconnectBudget = ReconnectBudget()
+    private var reconnectPlan: ReconnectPlan? = null
+    private val reconnectWakeup = Runnable {
+        onPhysicalLinkChanged(underlayMonitor?.readyNetwork)
+    }
     private val underlayDeadline = Runnable {
         if (waitingForUnderlay && desiredConnection) {
             finishSession(IOException(getString(R.string.network_runtime_error_enable_underlay_network)))
         }
     }
-    private var networkHandoverAttempts = 0
-    private var connectedSince = 0L
     private var latestStartId = 0
     private val runtimeOwner = Any()
     private var currentDiagnosticSessionId = ""
@@ -101,6 +107,9 @@ internal class SoftEtherVpnService : VpnService() {
     }
     private val featureListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "SHOW_NOTIFICATION_TRAFFIC") mainHandler.post { refreshActiveNotification() }
+        if (key == ReconnectLimit.KEY) mainHandler.post {
+            if (reconnectPlan != null) onPhysicalLinkChanged(underlayMonitor?.readyNetwork)
+        }
         if (key == ProfileStore.ACTIVE_ID_KEY || key == ProfileStore.ACTIVATION_KEY ||
             key == ProfileConnectionRequest.SEQUENCE_KEY) mainHandler.post {
             if (waitingForUnderlay && !ConnectionRecovery.wanted(prefs, currentRequestSequence)) {
@@ -109,7 +118,7 @@ internal class SoftEtherVpnService : VpnService() {
         }
         if (key == "NATIVE_REMOTE_MANAGEMENT" || key == "NATIVE_REMOTE_PASSWORD_CHANGED_AT") mainHandler.post {
             if (desiredConnection && currentBridge?.backendMode == "ROOT_NATIVE") {
-                nativeClient?.kill(IOException(getString(R.string.error_management_settings_changed)))
+                nativeClient?.kill(IllegalStateException(getString(R.string.error_management_settings_changed)))
             }
         }
     }
@@ -141,10 +150,13 @@ internal class SoftEtherVpnService : VpnService() {
                 }
             }
             ConnectionPhase.MANAGEMENT -> updateStatus(getString(R.string.native_management_running))
-            ConnectionPhase.CONNECTING -> updateStatus(getString(
-                if (waitingForUnderlay && networkHandoverAttempts != 0) R.string.network_runtime_status_network_switch_waiting
-                else R.string.status_connecting,
-            ))
+            ConnectionPhase.CONNECTING -> {
+                val plan = reconnectPlan
+                val next = if (plan == null) null else reconnectBudget.nextAttempt(ReconnectLimit.read(prefs))
+                val status = if (plan != null && next != null) pendingReconnectStatus(plan, next)
+                    else connectingStatus(getString(R.string.status_connecting))
+                updateStatus(status)
+            }
             else -> refreshActiveNotification()
         }
     }
@@ -214,7 +226,7 @@ internal class SoftEtherVpnService : VpnService() {
             }
             notices.cancel(SessionNotice.Failure.id)
             desiredConnection = true
-            networkHandoverAttempts = 0
+            reconnectBudget.reset()
             updateStatus(getString(R.string.status_connecting), ConnectionPhase.CONNECTING)
             beForegrounded(getString(R.string.status_connecting))
             stopActiveSession()
@@ -237,7 +249,6 @@ internal class SoftEtherVpnService : VpnService() {
         }
         var owner: TunConnection? = null
         var nativeOwner: NativeSessionController? = null
-        connectedSince = 0L
         try {
             check(PrivacyDisclosure.pendingConnection(this, prefs) == null) { getString(R.string.privacy_connection_required) }
             val profiles = ProfileStore(this)
@@ -301,17 +312,39 @@ internal class SoftEtherVpnService : VpnService() {
         VpnTileService.refresh(this)
     }
 
+    private fun observeNetworkAddress() {
+        val usable = client?.hasNetworkAddress == true ||
+            (currentBridge?.nativeManagementOnly == false && nativeClient?.hasNetworkAddress == true)
+        reconnectBudget.observeInterface(usable, SystemClock.elapsedRealtime())
+    }
+
+    private fun connectingStatus(progress: String, attempt: Int = reconnectBudget.attempts): String {
+        val limit = ReconnectLimit.read(prefs)
+        if (attempt !in 1..limit) return progress
+        return getString(R.string.status_automatic_reconnect_attempt, attempt, limit) + "\n" + progress
+    }
+
+    private fun pendingReconnectStatus(plan: ReconnectPlan, attempt: Int): String {
+        val progress = if (plan.networkChanged) getString(R.string.network_runtime_status_network_switch_waiting)
+            else plan.reason
+        return connectingStatus(progress, attempt)
+    }
+
     internal fun updateConnectionStatus(bridge: ConnectionContext, message: String, current: () -> Boolean = { true }) {
         mainHandler.post {
             if (current() && currentBridge === bridge && desiredConnection &&
-                ConnectionRecovery.wanted(prefs, currentRequestSequence)) updateStatus(message)
+                ConnectionRecovery.wanted(prefs, currentRequestSequence)) {
+                observeNetworkAddress()
+                val status = if (ConnectionPhase.read(prefs) == ConnectionPhase.CONNECTING) connectingStatus(message) else message
+                updateStatus(status)
+            }
         }
     }
 
     internal fun onSessionConnected(owner: TunConnection, ipv4Only: Boolean) {
         mainHandler.post {
             if (client !== owner || !desiredConnection || !ConnectionRecovery.wanted(prefs, currentRequestSequence)) return@post
-            connectedSince = SystemClock.elapsedRealtime()
+            observeNetworkAddress()
             DiagnosticLog.record("INFO", "SERVICE", getString(R.string.network_runtime_log_tun_interface_established), currentDiagnosticSessionId)
             prefs.edit().putString(ConnectionPhase.KEY, ConnectionPhase.CONNECTED.name).apply()
             beForegrounded(getString(if (ipv4Only) R.string.tun_ipv6_ipv4_only else R.string.status_connected))
@@ -325,7 +358,7 @@ internal class SoftEtherVpnService : VpnService() {
     internal fun onNativeSessionConnected(owner: NativeSessionController) {
         mainHandler.post {
             if (nativeClient !== owner || !desiredConnection || !ConnectionRecovery.wanted(prefs, currentRequestSequence)) return@post
-            connectedSince = SystemClock.elapsedRealtime()
+            observeNetworkAddress()
             prefs.edit().putString(ConnectionPhase.KEY, ConnectionPhase.CONNECTED.name).apply()
             beForegrounded(getString(if (owner.hasNetworkAddress) R.string.status_connected else R.string.vpn_virtual_adapter_waiting))
         }
@@ -362,19 +395,24 @@ internal class SoftEtherVpnService : VpnService() {
 
     private fun couldBeLinkFailure(error: Throwable?): Boolean =
         error is IOException ||
-            (error is NativeSessionFailure && !error.peerClosed && error.code in NETWORK_FAILURE_CODES)
+            (error is NativeSessionFailure && error.isTransportFailure())
 
     private fun finishSession(error: Throwable?) {
         val endedBridge = currentBridge
+        val elapsed = SystemClock.elapsedRealtime()
+        val canRecover = reconnectBudget.hasRecoveryContext
+        reconnectBudget.sessionEnded(elapsed)
         client = null
         nativeClient = null
         currentBridge = null
         val causes = generateSequence(error) { it.cause }.take(12).toList()
         val review = causes.filterIsInstance<CertificateReviewException>().firstOrNull()
-        val underlayLost = causes.any { it is PhysicalUnderlayLostException }
-        if (review == null && endedBridge?.nativeManagementOnly == false &&
-            (underlayLost || (couldBeLinkFailure(error) && physicalLinkChanged(endedBridge.underlyingNetwork))) &&
-            beginUnderlayHandover()) return
+        val nativeFailure = causes.filterIsInstance<NativeSessionFailure>().firstOrNull()
+        val networkChanged = endedBridge != null && (causes.any { it is PhysicalUnderlayLostException } ||
+            (couldBeLinkFailure(error) && physicalLinkChanged(endedBridge.underlyingNetwork)))
+        val mayReconnect = desiredConnection && endedBridge?.nativeManagementOnly == false &&
+            canReconnectAfter(causes, networkChanged, canRecover) &&
+            ConnectionRecovery.wanted(prefs, currentRequestSequence)
         val pending = if (desiredConnection && ConnectionRecovery.wanted(prefs, currentRequestSequence) && endedBridge != null && review != null) {
             runCatching { CertificateTrustStore(this).beginReview(endedBridge.profileId, endedBridge.serverHostname,
                 endedBridge.serverPort, endedBridge.backendMode, review) }.getOrNull()
@@ -384,9 +422,9 @@ internal class SoftEtherVpnService : VpnService() {
             error != null -> ConnectionPhase.FAILED
             else -> ConnectionPhase.DISCONNECTED
         }
-        val reason = when {
+        val failureMessage = when {
             pending != null -> getString(R.string.certificate_waiting)
-            error is NativeSessionFailure -> describeNativeFailure(error, endedBridge?.authentication?.mode)
+            nativeFailure != null -> describeNativeFailure(nativeFailure, endedBridge?.authentication?.mode)
             causes.any { it is CertificateExpiredException || it is CertificateNotYetValidException } ->
                 getString(R.string.certificate_invalid_date)
             causes.any { it is SSLHandshakeException || it is SSLPeerUnverifiedException } ->
@@ -396,6 +434,11 @@ internal class SoftEtherVpnService : VpnService() {
             causes.any { it is SocketTimeoutException } -> getString(R.string.error_preflight_timeout)
             else -> error?.message ?: getString(R.string.status_disconnected)
         }
+        if (mayReconnect && scheduleReconnect(failureMessage, networkChanged, elapsed)) return
+        val limit = ReconnectLimit.read(prefs)
+        val reason = if (mayReconnect && limit > 0 && reconnectBudget.nextAttempt(limit) == null) {
+            getString(R.string.error_automatic_reconnect_exhausted, limit, failureMessage)
+        } else failureMessage
         DiagnosticLog.record(
             when (phase) {
                 ConnectionPhase.CERTIFICATE_REVIEW -> "WARN"
@@ -456,10 +499,29 @@ internal class SoftEtherVpnService : VpnService() {
     private fun onPhysicalLinkChanged(network: Network?) {
         if (!desiredConnection || !ConnectionRecovery.wanted(prefs, currentRequestSequence)) return
         if (waitingForUnderlay) {
+            val plan = reconnectPlan
+            val limit = ReconnectLimit.read(prefs)
+            if (plan != null && reconnectBudget.nextAttempt(limit) == null) {
+                val reason = if (limit == 0) plan.reason
+                    else getString(R.string.error_automatic_reconnect_exhausted, limit, plan.reason)
+                finishSession(IOException(reason))
+                return
+            }
             if (network == null || getSystemService(ConnectivityManager::class.java).physicalUnderlay(network) == null) return
+            if (plan != null) {
+                val remaining = plan.earliestStart - SystemClock.elapsedRealtime()
+                if (remaining > 0) {
+                    mainHandler.removeCallbacks(reconnectWakeup)
+                    mainHandler.postDelayed(reconnectWakeup, remaining)
+                    return
+                }
+                reconnectBudget.takeAttempt(limit)
+                reconnectPlan = null
+            }
             waitingForUnderlay = false
             mainHandler.removeCallbacks(underlayDeadline)
-            updateStatus(getString(R.string.status_connecting), ConnectionPhase.CONNECTING)
+            mainHandler.removeCallbacks(reconnectWakeup)
+            updateStatus(connectingStatus(getString(R.string.status_connecting)), ConnectionPhase.CONNECTING)
             startSession(network)
         } else {
             val bridge = currentBridge ?: return
@@ -481,24 +543,27 @@ internal class SoftEtherVpnService : VpnService() {
         mainHandler.postDelayed(underlayDeadline, UNDERLAY_WAIT_MILLIS)
     }
 
-    private fun beginUnderlayHandover(): Boolean {
+    private fun scheduleReconnect(reason: String, networkChanged: Boolean, now: Long): Boolean {
         val monitor = underlayMonitor ?: return false
-        if (!desiredConnection || !ConnectionRecovery.wanted(prefs, currentRequestSequence)) return false
-        if (connectedSince != 0L && SystemClock.elapsedRealtime() - connectedSince >= UNDERLAY_STABLE_MILLIS) {
-            networkHandoverAttempts = 0
-        }
-        if (networkHandoverAttempts >= MAX_HANDOVER_ATTEMPTS) return false
-        networkHandoverAttempts++
+        val limit = ReconnectLimit.read(prefs)
+        val attempt = reconnectBudget.nextAttempt(limit) ?: return false
+        val delay = if (networkChanged) 0L else reconnectBudget.retryDelayMillis()
+        val plan = ReconnectPlan(reason, now + delay, networkChanged)
+        reconnectPlan = plan
         TrafficMeter.useSession("")
-        updateStatus(getString(R.string.network_runtime_status_network_switch_waiting), ConnectionPhase.CONNECTING)
         waitForPhysicalLink()
+        DiagnosticLog.record("WARN", "RECONNECT",
+            "attempt=$attempt limit=$limit delay_ms=$delay network_changed=$networkChanged\n$reason", currentDiagnosticSessionId)
+        updateStatus(pendingReconnectStatus(plan, attempt), ConnectionPhase.CONNECTING)
         monitor.dispatchAfterSettling()
         return true
     }
 
     private fun stopUnderlayMonitor() {
         waitingForUnderlay = false
+        reconnectPlan = null
         mainHandler.removeCallbacks(underlayDeadline)
+        mainHandler.removeCallbacks(reconnectWakeup)
         underlayMonitor?.close()
         underlayMonitor = null
     }
@@ -631,10 +696,7 @@ internal class SoftEtherVpnService : VpnService() {
     }
 
     companion object {
-        private const val MAX_HANDOVER_ATTEMPTS = 3
         private const val UNDERLAY_WAIT_MILLIS = 30_000L
-        private const val UNDERLAY_STABLE_MILLIS = 10_000L
-        private val NETWORK_FAILURE_CODES = setOf(1, 3, 13) // Connect failed, disconnected, session timeout.
         private var runningService: SoftEtherVpnService? = null
 
         @MainThread

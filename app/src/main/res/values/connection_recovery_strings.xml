@@ -4,4 +4,6 @@
     <string name="network_runtime_error_root_authorization_timeout">Waiting for Root authorization timed out. Grant Root to Unofficial SoftEther VPN in your Root manager, or select TUN in Settings.</string>
     <string name="network_runtime_status_network_switch_waiting">Network changed. Waiting for Wi-Fi or mobile data to reconnect the VPN…</string>
     <string name="app_language_japanese">日本語</string>
+    <string name="status_automatic_reconnect_attempt">Reconnecting automatically (%1$d/%2$d)</string>
+    <string name="error_automatic_reconnect_exhausted">Reached the limit of %1$d automatic reconnect attempts. %2$s</string>
 </resources>

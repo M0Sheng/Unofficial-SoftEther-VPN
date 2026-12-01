@@ -4,7 +4,7 @@
 
 应用支持 **Android 16 及以上版本**。可在「设置 → 外观与快捷操作 → 应用语言」切换简体中文、英语和日语。
 
-[v1.8.69 预发布页](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/releases/tag/v1.8.69)提供五个签名 APK 和 SHA-256 校验文件。按设备架构选择 `armeabi-v7a`、`arm64-v8a`、`x86` 或 `x86_64`。不确定架构时，下载覆盖全部四种架构的 `-universal.apk`。应用 ID 为 `io.github.m0sheng.unofficialsoftethervpn`。
+[v1.8.70 预发布页](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/releases/tag/v1.8.70)提供五个签名 APK 和 SHA-256 校验文件。按设备架构选择 `armeabi-v7a`、`arm64-v8a`、`x86` 或 `x86_64`。不确定架构时，下载覆盖全部四种架构的 `-universal.apk`。应用 ID 为 `io.github.m0sheng.unofficialsoftethervpn`。
 
 ## 从旧版迁移
 
@@ -26,7 +26,7 @@ TAP 网卡成为系统默认网络时，部分系统（如 HyperOS）即使联�
 
 两种模式使用 SoftEther v4.44-9807-rtm 原生核心。Rust TUN 引擎批量转发 IP 包和以太网帧，处理 IPv4 DHCP／ARP 及 IPv6 SLAAC／邻居发现。Kotlin 管理 Android VPN 接口、分流配置和应用界面。应用管理的连接默认使用 TCP/TLS 且关闭 UDP 加速。跨网段和公网访问取决于 VPN 侧的网关、路由及服务器配置。客户端不添加 NAT。
 
-Android 在 Wi-Fi 和移动数据之间切换时，App 管理的 TAP 和 TUN 会话会等待新网络可用后自动重连。重建会话期间，正在进行的传输可能会短暂中断。连接失败时，首页会显示原因及可用的 SoftEther 错误码。点「重新连接」可再试一次。
+App 管理的 TAP 和 TUN 会话遇到异常断线，或在 Wi-Fi 和移动数据之间切换时，会尝试自动重连。「设置 → 流量路由 → 自动重连上限」可设为 0–10 次，默认 3 次。选择 0 次时手动重连。连接稳定后会重置计数。重建会话期间，传输可能短暂中断。达到次数上限或遇到需要处理的连接错误时，首页会显示原因及可用的 SoftEther 错误码。
 
 ## 配置与证书
 

@@ -1,0 +1,60 @@
+package kittoku.mvc.service
+
+import kittoku.mvc.nativecore.ManagedSessionLostException
+import kittoku.mvc.nativecore.NativeSessionFailure
+import java.io.IOException
+import java.net.SocketTimeoutException
+import javax.net.ssl.SSLHandshakeException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReconnectBudgetTest {
+    @Test fun eachLaunchedRetryCountsAndZeroDisablesRetries() {
+        val budget = ReconnectBudget()
+        assertFalse(budget.hasRecoveryContext)
+        assertNull(budget.takeAttempt(0))
+        assertEquals(1, budget.nextAttempt(3))
+        assertEquals(0, budget.attempts)
+        for (attempt in 1..3) assertEquals(attempt, budget.takeAttempt(3))
+        assertTrue(budget.hasRecoveryContext)
+        assertNull(budget.takeAttempt(3))
+        assertNull(budget.nextAttempt(2))
+        budget.reset()
+        assertEquals(1, budget.nextAttempt(3))
+        assertFalse(budget.hasRecoveryContext)
+    }
+
+    @Test fun briefReadinessDoesNotResetTheBudget() {
+        val budget = ReconnectBudget()
+        budget.takeAttempt(3)
+        budget.observeInterface(ready = true, now = 5_000L)
+        budget.observeInterface(ready = false, now = 14_999L)
+        budget.sessionEnded(16_000L)
+        assertEquals(2, budget.nextAttempt(3))
+        budget.observeInterface(ready = true, now = 20_000L)
+        budget.observeInterface(ready = true, now = 25_000L)
+        budget.sessionEnded(30_000L)
+        assertEquals(1, budget.nextAttempt(3))
+        assertTrue(budget.hasRecoveryContext)
+    }
+
+    @Test fun transientDropAndHandoverCanRetry() {
+        assertTrue(canReconnectAfter(listOf(ManagedSessionLostException("account lost")), false, false))
+        assertTrue(canReconnectAfter(listOf(IOException("network changed")), true, false))
+        assertTrue(canReconnectAfter(listOf(NativeSessionFailure(13)), false, true))
+        assertTrue(canReconnectAfter(listOf(SocketTimeoutException()), false, true))
+        assertFalse(canReconnectAfter(listOf(NativeSessionFailure(1)), false, false))
+        assertFalse(canReconnectAfter(listOf(IOException("local setup failed")), false, true))
+    }
+
+    @Test fun explicitTerminationAndTrustFailuresRemainTerminalDuringHandover() {
+        assertFalse(canReconnectAfter(emptyList(), true, true))
+        assertFalse(canReconnectAfter(listOf(NativeSessionFailure(9)), true, true))
+        assertFalse(canReconnectAfter(listOf(NativeSessionFailure(11)), true, true))
+        assertFalse(canReconnectAfter(listOf(NativeSessionFailure(3, peerClosed = true)), true, true))
+        assertFalse(canReconnectAfter(listOf(SSLHandshakeException("trust failed")), true, true))
+    }
+}

@@ -7,6 +7,8 @@
         <kittoku.mvc.preference.custom.IPv6Preference style="@style/HomeVpn.Preference3.Switch" android:key="TUN_FORWARD_IPV6"/>
         <kittoku.mvc.preference.custom.DestinationRoutingPreference style="@style/HomeVpn.Preference3.Row" android:key="DESTINATION_ROUTING" />
         <Preference style="@style/HomeVpn.Preference3.Row" android:key="APP_ROUTING" android:title="@string/app_routing_title" />
+        <Preference style="@style/HomeVpn.Preference3.Row" android:key="AUTO_RECONNECT_LIMIT"
+            android:title="@string/pref_auto_reconnect_limit" android:persistent="false" />
     </PreferenceCategory>
     <PreferenceCategory style="@style/HomeVpn.Preference3.Section" android:key="NATIVE_CLIENT_SETTINGS" android:title="@string/native_client_settings">
         <Preference style="@style/HomeVpn.Preference3.Row" android:key="NATIVE_COMMAND" android:title="@string/native_command_title" android:summary="@string/native_command_summary" />

@@ -48,6 +48,7 @@ import java.net.NetworkInterface
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.preference.SwitchPreferenceCompat
 import kittoku.mvc.preference.ProfilePreferenceGuard
+import kittoku.mvc.preference.ReconnectLimit
 import kittoku.mvc.profile.ProfileStore
 import kittoku.mvc.ui.AccentSettings
 import kittoku.mvc.ui.ThemeSettings
@@ -114,6 +115,7 @@ internal class SettingFragment : PreferenceFragmentCompat() {
         configureTlsOptions()
         configureRemoteManagement()
         configureAppLanguage()
+        configureReconnectLimit()
         findPreference<ThemePreference>(ThemeSettings.PREFERENCE_KEY)?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), ThemeSettingsActivity::class.java))
             true
@@ -195,6 +197,28 @@ internal class SettingFragment : PreferenceFragmentCompat() {
                     if (index != selected) {
                         manager.applicationLocales = LocaleList.forLanguageTags(tags[index])
                     }
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .show()
+            true
+        }
+    }
+
+    private fun configureReconnectLimit() {
+        val preference = findPreference<Preference>(ReconnectLimit.KEY) ?: return
+        val prefs = preferenceManager.sharedPreferences ?: return
+        val labels = Array(ReconnectLimit.MAX + 1) { attempts ->
+            if (attempts == 0) getString(R.string.pref_auto_reconnect_manual)
+            else resources.getQuantityString(R.plurals.pref_auto_reconnect_attempts, attempts, attempts)
+        }
+        preference.summary = labels[ReconnectLimit.read(prefs)]
+        preference.setOnPreferenceClickListener {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.pref_auto_reconnect_limit)
+                .setSingleChoiceItems(labels, ReconnectLimit.read(prefs)) { dialog, attempts ->
+                    prefs.edit().putInt(ReconnectLimit.KEY, attempts).apply()
+                    preference.summary = labels[attempts]
+                    dialog.dismiss()
                 }
                 .setNegativeButton(R.string.action_cancel, null)
                 .show()

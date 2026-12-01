@@ -36,6 +36,32 @@ class NativeCoreRunnerFormatTest {
         assertNull(nativeSessionFailure("vpncmd exited with error 9"))
     }
 
+    @Test fun repollsAnUnconfirmedLossAndRetainsARecoveredSession() {
+        val failedPoll = NativeAccountStatus(NativeCoreRunner.CommandResult(1, "Username,private-user"))
+        val connected = NativeAccountStatus(NativeCoreRunner.CommandResult(0,
+            "Session Status,Connection Completed (Session Established)"))
+        val polls = listOf(failedPoll, connected).iterator()
+        val unconfirmed = mutableListOf<String>()
+
+        val observed = readRunningAccountStatus(polls::next) { unconfirmed.add(it.diagnostic) }
+
+        assertTrue(observed.established)
+        assertEquals(listOf("phase=rpc-error exit=1"), unconfirmed)
+        assertFalse(polls.hasNext())
+        assertSame(connected, readRunningAccountStatus({ connected }) { fail("Established poll should not be repeated") })
+    }
+
+    @Test fun preservesTheConfirmedAccountLossPhase() {
+        val missingPoll = NativeAccountStatus(NativeCoreRunner.CommandResult(0, "Unrelated,Value"))
+        val idle = NativeAccountStatus(NativeCoreRunner.CommandResult(0, "Session Status,Idle"))
+        val polls = listOf(missingPoll, idle).iterator()
+        val observed = readRunningAccountStatus(polls::next) { assertEquals("phase=unavailable exit=0", it.diagnostic) }
+
+        assertFalse(observed.established)
+        assertEquals("phase=idle exit=0", observed.diagnostic)
+        assertFalse(polls.hasNext())
+    }
+
     @Test fun nicListIgnoresEchoedHomevpnPathAndUnixDefaultAdapter() {
         val output = "Input file: /data/user/0/io.github.m0sheng.unofficialsoftethervpn/files/official-native-core/command-123.in\n" +
             "VPN Client>NicList\nVirtual Network Adapter Name,Status,MAC Address,Version\n" +
