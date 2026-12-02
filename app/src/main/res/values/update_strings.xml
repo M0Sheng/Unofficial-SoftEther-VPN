@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_check_title">Check for updates</string>
+    <string name="update_check_summary">Check for new releases on GitHub</string>
+    <string name="update_check_pending">Checking GitHub for updates…</string>
+    <string name="update_check_current">You are using the latest version (%1$s).</string>
+    <string name="update_check_available">Installed version %1$s\nAvailable version %2$s</string>
+    <string name="update_check_failed">Could not check GitHub for updates. Try again later.</string>
+    <string name="update_open_release">View release</string>
+    <string name="update_open_release_failed">Could not open the GitHub release page.</string>
+</resources>

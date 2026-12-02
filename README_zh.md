@@ -4,7 +4,7 @@
 
 应用支持 **Android 16 及以上版本**。可在「设置 → 外观与快捷操作 → 应用语言」切换简体中文、英语和日语。
 
-[v1.8.73 预发布页](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/releases/tag/v1.8.73)提供五个签名 APK 和 SHA-256 校验文件。按设备架构选择 `armeabi-v7a`、`arm64-v8a`、`x86` 或 `x86_64`。不确定架构时，下载覆盖全部四种架构的 `-universal.apk`。应用 ID 为 `io.github.m0sheng.unofficialsoftethervpn`。
+[v1.8.74 预发布页](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/releases/tag/v1.8.74)提供五个签名 APK 和 SHA-256 校验文件。按设备架构选择 `armeabi-v7a`、`arm64-v8a`、`x86` 或 `x86_64`。不确定架构时，下载覆盖全部四种架构的 `-universal.apk`。应用 ID 为 `io.github.m0sheng.unofficialsoftethervpn`。
 
 ## 从旧版迁移
 
@@ -56,6 +56,8 @@ TAP 和 TUN 默认关闭 IPv6 转发，已有配置按各自保存的设置运�
 - TAP 模式下可通过「vpncmd 命令」管理独立的原生账号。电脑远程管理默认关闭，启用时需设置单独的管理密码。使用 `vpncmd PHONE_IP /CLIENT` 连接 TCP `9930`。管理协议本身未加密，请通过可信局域网或已有加密连接使用。
 
 ## 支持与隐私
+
+「设置 → 检查更新」会将已安装版本与 GitHub 公开发布的版本对比，包括预发布版。发现新版后，可选择打开发布页。
 
 提交问题时请附上应用版本、Android 版本、设备型号、接入方式，以及错误码或复现步骤。分享前请清除登录凭据、服务器地址等私有网络信息。[GitHub Issues](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/issues)
 

@@ -54,6 +54,9 @@
             android:persistent="false" />
         <Preference style="@style/HomeVpn.Preference3.Row" android:key="DIAGNOSTIC_LOGS"
             android:title="@string/diagnostic_logs_title" android:summary="@string/diagnostic_logs_summary" />
+        <Preference style="@style/HomeVpn.Preference3.Row" android:key="APP_UPDATE_CHECK"
+            android:title="@string/update_check_title" android:summary="@string/update_check_summary"
+            android:persistent="false" />
         <Preference style="@style/HomeVpn.Preference3.Row" android:key="UI_ABOUT" android:title="@string/ui_about" />
     </PreferenceCategory>
 </PreferenceScreen>

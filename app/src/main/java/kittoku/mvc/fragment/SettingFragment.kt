@@ -145,6 +145,13 @@ internal class SettingFragment : PreferenceFragmentCompat() {
             startActivity(Intent(requireContext(), LogActivity::class.java))
             true
         }
+        findPreference<Preference>("APP_UPDATE_CHECK")?.setOnPreferenceClickListener {
+            val manager = parentFragmentManager
+            if (!manager.isStateSaved && manager.findFragmentByTag(UpdateCheckDialogFragment.TAG) == null) {
+                UpdateCheckDialogFragment().show(manager, UpdateCheckDialogFragment.TAG)
+            }
+            true
+        }
         findPreference<Preference>("UI_ABOUT")?.apply {
             summary = getString(R.string.ui_about_summary, kittoku.mvc.BuildConfig.VERSION_NAME)
             setOnPreferenceClickListener {

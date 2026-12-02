@@ -28,6 +28,10 @@
 - TAP 的电脑远程管理需在手机上主动启用并设置独立口令。它使用 SoftEther 的旧版管理协议，该管理流量没有独立的 TLS 加密层。建议在可信的 VPN 或局域网内使用。
 - 当前应用的连接由选定的服务器处理，诊断日志由用户在设备上导出。你主动向支持方提供日志时，支持方会使用你提供的内容处理该请求。
 
+### 检查更新
+
+点按「检查更新」时，应用会向 GitHub 请求公开发布列表，并在设备上比较版本。GitHub 会收到请求的来源 IP 和常规网络请求信息。应用只请求公开发布列表，VPN 配置、账号和诊断日志仍留在设备上。
+
 ### 保留、删除和联系
 
 设备上的连接配置随你删除对应配置或清除应用数据而删除。你可以单独清除应用日志。系统文件选择器保存的导出件由你管理。存放在服务器上的账户和记录请联系对应服务器的运营者。关于本应用的数据处理、访问或删除请求，请联系 `[PRIVACY_EMAIL]`。
@@ -50,6 +54,10 @@ This policy applies to Unofficial SoftEther VPN (`io.github.m0sheng.unofficialso
 - SoftEther NAT traversal in TAP, and UDP acceleration when enabled, may exchange network addresses, ports and setup metadata with upstream SoftEther discovery services. TAP advanced management gives you control over certificate checks and encryption for manually managed accounts. Proxies, keepalive targets and other hosts you configure receive requests for the features you use.
 - Remote VPN client management from a computer must be enabled on the phone with a separate password. It uses SoftEther's legacy management protocol without a separate TLS layer. Use it over a trusted VPN or local network.
 - The connection is handled by the designated server. Diagnostics are exported from the device at your request. If you choose to send logs to support, the provided material is used to handle your support request.
+
+### Checking for updates
+
+When you tap **Check for updates**, the app requests the public release feed from GitHub and compares versions on the device. GitHub receives the source IP address and standard request information. The request contains only information needed to fetch the public feed.
 
 ### Retention, deletion and contact
 

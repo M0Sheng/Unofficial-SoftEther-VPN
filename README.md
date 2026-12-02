@@ -4,7 +4,7 @@ An independent Android client by M0Sheng for connecting to a SoftEther VPN serve
 
 The app requires **Android 16 or later**. Choose English, Simplified Chinese, or Japanese in **Settings → Appearance & shortcuts → App language**.
 
-The [v1.8.73 prerelease](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/releases/tag/v1.8.73) includes five signed APKs and the SHA-256 checksums. Choose the APK for your device architecture (`armeabi-v7a`, `arm64-v8a`, `x86`, or `x86_64`), or use `-universal.apk` for all four. The app ID is `io.github.m0sheng.unofficialsoftethervpn`.
+The [v1.8.74 prerelease](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/releases/tag/v1.8.74) includes five signed APKs and the SHA-256 checksums. Choose the APK for your device architecture (`armeabi-v7a`, `arm64-v8a`, `x86`, or `x86_64`), or use `-universal.apk` for all four. The app ID is `io.github.m0sheng.unofficialsoftethervpn`.
 
 ## Move from an earlier build
 
@@ -56,6 +56,8 @@ IPv6 forwarding is off by default for TAP and TUN. Profiles with a saved IPv6 se
 - In TAP mode, **vpncmd** manages the standalone native client accounts. Remote management is off by default and requires a separate password. Use `vpncmd PHONE_IP /CLIENT` from a trusted LAN or encrypted connection to reach the management service on TCP `9930`. The management protocol itself is unencrypted.
 
 ## Support and privacy
+
+**Settings → Check for updates** compares the installed version with public GitHub releases, including prereleases. The app opens the release page when you choose to view an update.
 
 Report issues with the app version, Android version, device model, access method, and error code or reproduction steps. Remove credentials, server addresses, and other private network details from anything you share. [GitHub Issues](https://github.com/M0Sheng/Unofficial-SoftEther-VPN/issues)
 

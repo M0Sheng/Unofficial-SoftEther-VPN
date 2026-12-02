@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_check_title">アップデートを確認</string>
+    <string name="update_check_summary">GitHub で新しいリリースを確認</string>
+    <string name="update_check_pending">GitHub でアップデートを確認しています…</string>
+    <string name="update_check_current">最新版（%1$s）を使用しています。</string>
+    <string name="update_check_available">インストール済みのバージョン %1$s\n利用できるバージョン %2$s</string>
+    <string name="update_check_failed">GitHub でアップデートを確認できませんでした。しばらくしてからもう一度お試しください。</string>
+    <string name="update_open_release">リリースページを開く</string>
+    <string name="update_open_release_failed">GitHub のリリースページを開けませんでした。</string>
+</resources>

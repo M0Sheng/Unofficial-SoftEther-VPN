@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_check_title">检查更新</string>
+    <string name="update_check_summary">查看 GitHub 上发布的新版本</string>
+    <string name="update_check_pending">正在检查 GitHub 上的更新…</string>
+    <string name="update_check_current">当前已是最新版本（%1$s）。</string>
+    <string name="update_check_available">已安装版本 %1$s\n可用版本 %2$s</string>
+    <string name="update_check_failed">无法检查 GitHub 上的更新，请稍后重试。</string>
+    <string name="update_open_release">查看发布页</string>
+    <string name="update_open_release_failed">无法打开 GitHub 发布页。</string>
+</resources>
