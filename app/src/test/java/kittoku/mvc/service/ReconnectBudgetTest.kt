@@ -29,6 +29,16 @@ class ReconnectBudgetTest {
         assertFalse(budget.hasRecoveryContext)
     }
 
+    @Test fun configuredIntervalMeasuresFromTheEndOfThePreviousAttempt() {
+        for (networkChanged in listOf(false, true)) {
+            val plan = ReconnectPlan("connection lost", 20_000L, networkChanged)
+            assertEquals(1_000L, plan.remainingDelayMillis(20_000L, 1))
+            assertEquals(30_000L, plan.remainingDelayMillis(50_000L, 60))
+            assertEquals(0L, plan.remainingDelayMillis(50_000L, 10))
+            assertEquals(0L, plan.remainingDelayMillis(80_000L, 60))
+        }
+    }
+
     @Test fun briefReadinessDoesNotResetTheBudget() {
         val budget = ReconnectBudget()
         budget.takeAttempt(3)

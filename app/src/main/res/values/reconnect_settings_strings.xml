@@ -6,4 +6,13 @@
         <item quantity="one">%d attempt</item>
         <item quantity="other">%d attempts</item>
     </plurals>
+    <string name="pref_auto_reconnect_interval">Automatic reconnect interval</string>
+    <string name="pref_auto_reconnect_interval_description">Time to wait before an automatic reconnect attempt.</string>
+    <string name="pref_auto_reconnect_interval_seconds">Seconds</string>
+    <string name="pref_auto_reconnect_interval_range">Enter a whole number from %1$d to %2$d.</string>
+    <string name="pref_auto_reconnect_interval_disabled">%1$s · Automatic reconnect is off</string>
+    <plurals name="pref_auto_reconnect_interval_value">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
 </resources>

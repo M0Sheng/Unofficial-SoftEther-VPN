@@ -37,6 +37,7 @@ import kittoku.mvc.network.physicalUnderlay
 import kittoku.mvc.routing.AppRoutingSettings
 import kittoku.mvc.routing.RoutingBypassSettings
 import kittoku.mvc.preference.MvcPreference
+import kittoku.mvc.preference.ReconnectInterval
 import kittoku.mvc.preference.ReconnectLimit
 import kittoku.mvc.preference.accessor.getIntPrefValue
 import kittoku.mvc.preference.accessor.setBooleanPrefValue
@@ -74,8 +75,6 @@ private enum class SessionNotice(val channel: String, val id: Int, val importanc
 }
 
 internal class SoftEtherVpnService : VpnService() {
-    private data class ReconnectPlan(val reason: String, val earliestStart: Long, val networkChanged: Boolean)
-
     private val notices by lazy { getSystemService(NotificationManager::class.java) }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var client: TunConnection? = null
@@ -92,7 +91,9 @@ internal class SoftEtherVpnService : VpnService() {
     }
     private val underlayDeadline = Runnable {
         if (waitingForUnderlay && desiredConnection) {
-            finishSession(IOException(getString(R.string.network_runtime_error_enable_underlay_network)))
+            val network = availablePhysicalLink(underlayMonitor?.readyNetwork)
+            if (network != null) onPhysicalLinkChanged(network)
+            else finishSession(IOException(getString(R.string.network_runtime_error_enable_underlay_network)))
         }
     }
     private var latestStartId = 0
@@ -109,7 +110,7 @@ internal class SoftEtherVpnService : VpnService() {
     }
     private val featureListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "SHOW_NOTIFICATION_TRAFFIC") mainHandler.post { refreshActiveNotification() }
-        if (key == ReconnectLimit.KEY) mainHandler.post {
+        if (key == ReconnectLimit.KEY || key == ReconnectInterval.KEY) mainHandler.post {
             if (reconnectPlan != null) onPhysicalLinkChanged(underlayMonitor?.readyNetwork)
         }
         if (key == ProfileStore.ACTIVE_ID_KEY || key == ProfileStore.ACTIVATION_KEY ||
@@ -510,11 +511,16 @@ internal class SoftEtherVpnService : VpnService() {
                 finishSession(IOException(reason))
                 return
             }
-            if (network == null || getSystemService(ConnectivityManager::class.java).physicalUnderlay(network) == null) return
+            mainHandler.removeCallbacks(reconnectWakeup)
+            val available = availablePhysicalLink(network)
+            if (available == null) {
+                if (!mainHandler.hasCallbacks(underlayDeadline)) mainHandler.postDelayed(underlayDeadline, UNDERLAY_WAIT_MILLIS)
+                return
+            }
+            mainHandler.removeCallbacks(underlayDeadline)
             if (plan != null) {
-                val remaining = plan.earliestStart - SystemClock.elapsedRealtime()
+                val remaining = plan.remainingDelayMillis(SystemClock.elapsedRealtime(), ReconnectInterval.read(prefs))
                 if (remaining > 0) {
-                    mainHandler.removeCallbacks(reconnectWakeup)
                     mainHandler.postDelayed(reconnectWakeup, remaining)
                     return
                 }
@@ -522,10 +528,8 @@ internal class SoftEtherVpnService : VpnService() {
                 reconnectPlan = null
             }
             waitingForUnderlay = false
-            mainHandler.removeCallbacks(underlayDeadline)
-            mainHandler.removeCallbacks(reconnectWakeup)
             updateStatus(connectingStatus(getString(R.string.status_connecting)), ConnectionPhase.CONNECTING)
-            startSession(network)
+            startSession(available)
         } else {
             val bridge = currentBridge ?: return
             if (!bridge.nativeManagementOnly && bridge.underlyingNetwork != network) {
@@ -534,6 +538,10 @@ internal class SoftEtherVpnService : VpnService() {
                 nativeClient?.kill(error)
             }
         }
+    }
+
+    private fun availablePhysicalLink(network: Network?): Network? = network?.takeIf {
+        getSystemService(ConnectivityManager::class.java).physicalUnderlay(it) != null
     }
 
     private fun physicalLinkChanged(previous: Network): Boolean =
@@ -550,8 +558,8 @@ internal class SoftEtherVpnService : VpnService() {
         val monitor = underlayMonitor ?: return false
         val limit = ReconnectLimit.read(prefs)
         val attempt = reconnectBudget.nextAttempt(limit) ?: return false
-        val delay = if (networkChanged) 0L else reconnectBudget.retryDelayMillis()
-        val plan = ReconnectPlan(reason, now + delay, networkChanged)
+        val plan = ReconnectPlan(reason, now, networkChanged)
+        val delay = plan.remainingDelayMillis(now, ReconnectInterval.read(prefs))
         reconnectPlan = plan
         TrafficMeter.useSession("")
         waitForPhysicalLink()

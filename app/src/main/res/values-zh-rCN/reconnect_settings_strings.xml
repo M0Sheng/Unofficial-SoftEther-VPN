@@ -5,4 +5,12 @@
     <plurals name="pref_auto_reconnect_attempts">
         <item quantity="other">%d 次</item>
     </plurals>
+    <string name="pref_auto_reconnect_interval">自动重连间隔</string>
+    <string name="pref_auto_reconnect_interval_description">每次自动重连前的等待时间。</string>
+    <string name="pref_auto_reconnect_interval_seconds">秒</string>
+    <string name="pref_auto_reconnect_interval_range">请输入 %1$d 至 %2$d 之间的整数。</string>
+    <string name="pref_auto_reconnect_interval_disabled">%1$s · 自动重连已关闭</string>
+    <plurals name="pref_auto_reconnect_interval_value">
+        <item quantity="other">%d 秒</item>
+    </plurals>
 </resources>

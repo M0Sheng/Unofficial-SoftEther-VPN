@@ -27,6 +27,11 @@ internal fun canReconnectAfter(causes: List<Throwable>, networkChanged: Boolean,
         }
 }
 
+internal data class ReconnectPlan(val reason: String, val sessionEndedAt: Long, val networkChanged: Boolean) {
+    fun remainingDelayMillis(now: Long, intervalSeconds: Int): Long =
+        (sessionEndedAt + intervalSeconds * 1_000L - now).coerceAtLeast(0)
+}
+
 /** Counts attempts for one user connection request, across both underlay changes and session loss. */
 internal class ReconnectBudget {
     var attempts: Int = 0
@@ -58,8 +63,6 @@ internal class ReconnectBudget {
     fun nextAttempt(limit: Int): Int? = (attempts + 1).takeIf { it <= limit }
 
     fun takeAttempt(limit: Int): Int? = nextAttempt(limit)?.also { attempts = it }
-
-    fun retryDelayMillis(): Long = (2_000L shl attempts.coerceAtMost(3)).coerceAtMost(15_000L)
 
     private companion object {
         const val STABLE_CONNECTION_MILLIS = 10_000L

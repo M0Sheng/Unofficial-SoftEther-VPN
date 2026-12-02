@@ -35,9 +35,15 @@ import android.content.pm.PackageManager
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import kittoku.mvc.activity.NativeRemotePasswordDialogFragment
 import kittoku.mvc.nativecore.NativeCoreRunner
 import kittoku.mvc.nativecore.NativeRemoteManagementSettings
@@ -48,6 +54,7 @@ import java.net.NetworkInterface
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.preference.SwitchPreferenceCompat
 import kittoku.mvc.preference.ProfilePreferenceGuard
+import kittoku.mvc.preference.ReconnectInterval
 import kittoku.mvc.preference.ReconnectLimit
 import kittoku.mvc.profile.ProfileStore
 import kittoku.mvc.ui.AccentSettings
@@ -71,7 +78,7 @@ internal class SettingFragment : PreferenceFragmentCompat() {
         when (changed) {
             null, MvcPreference.BACKEND_MODE.name, MvcPreference.ROUTE_MODE.name,
             TunDestinationSettings.MODE_KEY, TunDestinationSettings.INCLUDE_KEY, TunDestinationSettings.EXCLUDE_KEY,
-            MvcPreference.SSL_DO_SELECT_SUITES.name,
+            MvcPreference.SSL_DO_SELECT_SUITES.name, ReconnectLimit.KEY, ReconnectInterval.KEY,
             ThemeSettings.PREFERENCE_KEY,
             AccentSettings.PREFERENCE_KEY, NativeRemoteManagementSettings.ENABLED_KEY,
             NativeRemoteManagementSettings.PASSWORD_CHANGED_AT_KEY ->
@@ -116,6 +123,7 @@ internal class SettingFragment : PreferenceFragmentCompat() {
         configureRemoteManagement()
         configureAppLanguage()
         configureReconnectLimit()
+        configureReconnectInterval()
         findPreference<ThemePreference>(ThemeSettings.PREFERENCE_KEY)?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), ThemeSettingsActivity::class.java))
             true
@@ -226,6 +234,53 @@ internal class SettingFragment : PreferenceFragmentCompat() {
         }
     }
 
+    private fun configureReconnectInterval() {
+        val preference = findPreference<Preference>(ReconnectInterval.KEY) ?: return
+        val prefs = preferenceManager.sharedPreferences ?: return
+        preference.setOnPreferenceClickListener {
+            val builder = MaterialAlertDialogBuilder(requireContext())
+            val context = builder.context
+            val padding = (24 * resources.displayMetrics.density).toInt()
+            val validSeconds = ReconnectInterval.MIN_SECONDS..ReconnectInterval.MAX_SECONDS
+            val rangeHint = getString(R.string.pref_auto_reconnect_interval_range, validSeconds.first, validSeconds.last)
+            val input = TextInputEditText(context).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setText(ReconnectInterval.read(prefs).toString())
+                selectAll()
+            }
+            val field = TextInputLayout(context, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+                hint = getString(R.string.pref_auto_reconnect_interval_seconds)
+                helperText = rangeHint
+                addView(input, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val content = LinearLayout(context).apply {
+                setPadding(padding, padding / 2, padding, 0)
+                addView(field, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val dialog = builder
+                .setTitle(R.string.pref_auto_reconnect_interval)
+                .setMessage(R.string.pref_auto_reconnect_interval_description)
+                .setView(content)
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.action_save, null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val seconds = input.text.toString().toIntOrNull()
+                    if (seconds == null || seconds !in validSeconds) {
+                        field.error = rangeHint
+                        input.requestFocus()
+                        return@setOnClickListener
+                    }
+                    prefs.edit().putInt(ReconnectInterval.KEY, seconds).apply()
+                    dialog.dismiss()
+                }
+            }
+            dialog.show()
+            true
+        }
+    }
+
     private fun removeEmptyIconSpacing(preference: Preference) {
         if (preference.icon == null) preference.isIconSpaceReserved = false
         if (preference is PreferenceGroup) {
@@ -288,6 +343,12 @@ internal class SettingFragment : PreferenceFragmentCompat() {
     private fun refreshSettingsOptions() {
         val prefs = preferenceManager.sharedPreferences ?: return
         val tun = getStringPrefValue(MvcPreference.BACKEND_MODE, prefs) == "TUN"
+        findPreference<Preference>(ReconnectInterval.KEY)?.apply {
+            isEnabled = ReconnectLimit.read(prefs) > 0
+            val seconds = ReconnectInterval.read(prefs)
+            val interval = resources.getQuantityString(R.plurals.pref_auto_reconnect_interval_value, seconds, seconds)
+            summary = if (isEnabled) interval else getString(R.string.pref_auto_reconnect_interval_disabled, interval)
+        }
         findPreference<Preference>(IPv6Policy.PREFERENCE_KEY)?.isVisible = !tun
         findPreference<Preference>(IPv6Policy.TUN_PREFERENCE_KEY)?.isVisible = tun
         findPreference<ThemePreference>(ThemeSettings.PREFERENCE_KEY)?.refresh()

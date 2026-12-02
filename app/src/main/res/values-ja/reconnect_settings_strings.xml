@@ -5,4 +5,12 @@
     <plurals name="pref_auto_reconnect_attempts">
         <item quantity="other">%d 回</item>
     </plurals>
+    <string name="pref_auto_reconnect_interval">自動再接続の間隔</string>
+    <string name="pref_auto_reconnect_interval_description">自動再接続を試行する前の待ち時間です。</string>
+    <string name="pref_auto_reconnect_interval_seconds">秒</string>
+    <string name="pref_auto_reconnect_interval_range">%1$d から %2$d までの整数を入力してください。</string>
+    <string name="pref_auto_reconnect_interval_disabled">%1$s · 自動再接続はオフ</string>
+    <plurals name="pref_auto_reconnect_interval_value">
+        <item quantity="other">%d 秒</item>
+    </plurals>
 </resources>
