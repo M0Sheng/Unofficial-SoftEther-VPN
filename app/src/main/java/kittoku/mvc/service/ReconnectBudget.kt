@@ -3,6 +3,7 @@ package kittoku.mvc.service
 import kittoku.mvc.nativecore.ManagedSessionLostException
 import kittoku.mvc.nativecore.NativeSessionFailure
 import kittoku.mvc.nativecore.NativeStartupFailure
+import kittoku.mvc.preference.ReconnectLimit
 import java.io.EOFException
 import java.net.SocketException
 import java.net.SocketTimeoutException
@@ -34,7 +35,7 @@ internal data class ReconnectPlan(val reason: String, val sessionEndedAt: Long, 
 
 /** Counts attempts for one user connection request, across both underlay changes and session loss. */
 internal class ReconnectBudget {
-    var attempts: Int = 0
+    var attempts: Long = 0
         private set
     private var readySince: Long? = null
     private var wasReady = false
@@ -60,9 +61,10 @@ internal class ReconnectBudget {
         readySince = null
     }
 
-    fun nextAttempt(limit: Int): Int? = (attempts + 1).takeIf { it <= limit }
+    fun nextAttempt(limit: Int): Long? =
+        (attempts + 1).takeIf { limit == ReconnectLimit.UNLIMITED || it <= limit }
 
-    fun takeAttempt(limit: Int): Int? = nextAttempt(limit)?.also { attempts = it }
+    fun takeAttempt(limit: Int): Long? = nextAttempt(limit)?.also { attempts = it }
 
     private companion object {
         const val STABLE_CONNECTION_MILLIS = 10_000L

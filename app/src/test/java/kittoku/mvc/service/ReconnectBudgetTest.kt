@@ -4,6 +4,7 @@ import kittoku.mvc.nativecore.ManagedSessionLostException
 import kittoku.mvc.nativecore.NativeSessionFailure
 import kittoku.mvc.nativecore.NativeStartupFailure
 import kittoku.mvc.nativecore.NativeStartupStage
+import kittoku.mvc.preference.ReconnectLimit
 import java.io.IOException
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLHandshakeException
@@ -18,15 +19,24 @@ class ReconnectBudgetTest {
         val budget = ReconnectBudget()
         assertFalse(budget.hasRecoveryContext)
         assertNull(budget.takeAttempt(0))
-        assertEquals(1, budget.nextAttempt(3))
-        assertEquals(0, budget.attempts)
-        for (attempt in 1..3) assertEquals(attempt, budget.takeAttempt(3))
+        assertEquals(1L, budget.nextAttempt(3))
+        assertEquals(0L, budget.attempts)
+        for (attempt in 1L..3L) assertEquals(attempt, budget.takeAttempt(3))
         assertTrue(budget.hasRecoveryContext)
         assertNull(budget.takeAttempt(3))
         assertNull(budget.nextAttempt(2))
         budget.reset()
-        assertEquals(1, budget.nextAttempt(3))
+        assertEquals(1L, budget.nextAttempt(3))
         assertFalse(budget.hasRecoveryContext)
+    }
+
+    @Test fun unlimitedRetriesContinuePastTheOldCapAndRespectLaterChanges() {
+        val budget = ReconnectBudget()
+        for (attempt in 1L..12L) assertEquals(attempt, budget.takeAttempt(ReconnectLimit.UNLIMITED))
+        assertNull(budget.nextAttempt(0))
+        assertNull(budget.nextAttempt(12))
+        assertEquals(13L, budget.nextAttempt(20))
+        assertEquals(13L, budget.nextAttempt(ReconnectLimit.UNLIMITED))
     }
 
     @Test fun configuredIntervalMeasuresFromTheEndOfThePreviousAttempt() {
@@ -45,11 +55,11 @@ class ReconnectBudgetTest {
         budget.observeInterface(ready = true, now = 5_000L)
         budget.observeInterface(ready = false, now = 14_999L)
         budget.sessionEnded(16_000L)
-        assertEquals(2, budget.nextAttempt(3))
+        assertEquals(2L, budget.nextAttempt(3))
         budget.observeInterface(ready = true, now = 20_000L)
         budget.observeInterface(ready = true, now = 25_000L)
         budget.sessionEnded(30_000L)
-        assertEquals(1, budget.nextAttempt(3))
+        assertEquals(1L, budget.nextAttempt(3))
         assertTrue(budget.hasRecoveryContext)
     }
 

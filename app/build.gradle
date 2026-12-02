@@ -29,8 +29,8 @@ android {
         applicationId "io.github.m0sheng.unofficialsoftethervpn"
         minSdk 36
         targetSdk 36
-        versionCode 252
-        versionName "1.8.72"
+        versionCode 253
+        versionName "1.8.73"
         resourceConfigurations += ['en', 'zh-rCN', 'ja']
     }
 

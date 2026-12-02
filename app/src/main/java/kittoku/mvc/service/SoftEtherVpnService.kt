@@ -92,8 +92,9 @@ internal class SoftEtherVpnService : VpnService() {
     private val underlayDeadline = Runnable {
         if (waitingForUnderlay && desiredConnection) {
             val network = availablePhysicalLink(underlayMonitor?.readyNetwork)
-            if (network != null) onPhysicalLinkChanged(network)
-            else finishSession(IOException(getString(R.string.network_runtime_error_enable_underlay_network)))
+            if (network != null || waitsIndefinitelyForNetwork(ReconnectLimit.read(prefs))) {
+                onPhysicalLinkChanged(network)
+            } else finishSession(IOException(getString(R.string.network_runtime_error_enable_underlay_network)))
         }
     }
     private var latestStartId = 0
@@ -111,7 +112,14 @@ internal class SoftEtherVpnService : VpnService() {
     private val featureListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "SHOW_NOTIFICATION_TRAFFIC") mainHandler.post { refreshActiveNotification() }
         if (key == ReconnectLimit.KEY || key == ReconnectInterval.KEY) mainHandler.post {
-            if (reconnectPlan != null) onPhysicalLinkChanged(underlayMonitor?.readyNetwork)
+            val plan = reconnectPlan ?: return@post
+            if (!ConnectionRecovery.wanted(prefs, currentRequestSequence)) return@post
+            onPhysicalLinkChanged(underlayMonitor?.readyNetwork)
+            if (key == ReconnectLimit.KEY && reconnectPlan === plan) {
+                reconnectBudget.nextAttempt(ReconnectLimit.read(prefs))?.let { attempt ->
+                    updateStatus(pendingReconnectStatus(plan, attempt), ConnectionPhase.CONNECTING)
+                }
+            }
         }
         if (key == ProfileStore.ACTIVE_ID_KEY || key == ProfileStore.ACTIVATION_KEY ||
             key == ProfileConnectionRequest.SEQUENCE_KEY) mainHandler.post {
@@ -321,13 +329,18 @@ internal class SoftEtherVpnService : VpnService() {
         reconnectBudget.observeInterface(usable, SystemClock.elapsedRealtime())
     }
 
-    private fun connectingStatus(progress: String, attempt: Int = reconnectBudget.attempts): String {
+    private fun connectingStatus(progress: String, attempt: Long = reconnectBudget.attempts): String {
+        if (attempt <= 0) return progress
         val limit = ReconnectLimit.read(prefs)
-        if (attempt !in 1..limit) return progress
-        return getString(R.string.status_automatic_reconnect_attempt, attempt, limit) + "\n" + progress
+        val retryStatus = when {
+            limit == ReconnectLimit.UNLIMITED -> getString(R.string.status_automatic_reconnect_attempt_unlimited, attempt)
+            attempt <= limit -> getString(R.string.status_automatic_reconnect_attempt, attempt, limit)
+            else -> return progress
+        }
+        return retryStatus + "\n" + progress
     }
 
-    private fun pendingReconnectStatus(plan: ReconnectPlan, attempt: Int): String {
+    private fun pendingReconnectStatus(plan: ReconnectPlan, attempt: Long): String {
         val progress = if (plan.networkChanged) getString(R.string.network_runtime_status_network_switch_waiting)
             else plan.reason
         return connectingStatus(progress, attempt)
@@ -514,7 +527,7 @@ internal class SoftEtherVpnService : VpnService() {
             mainHandler.removeCallbacks(reconnectWakeup)
             val available = availablePhysicalLink(network)
             if (available == null) {
-                if (!mainHandler.hasCallbacks(underlayDeadline)) mainHandler.postDelayed(underlayDeadline, UNDERLAY_WAIT_MILLIS)
+                updateUnderlayDeadline(limit)
                 return
             }
             mainHandler.removeCallbacks(underlayDeadline)
@@ -550,8 +563,18 @@ internal class SoftEtherVpnService : VpnService() {
 
     private fun waitForPhysicalLink() {
         waitingForUnderlay = true
-        mainHandler.removeCallbacks(underlayDeadline)
-        mainHandler.postDelayed(underlayDeadline, UNDERLAY_WAIT_MILLIS)
+        updateUnderlayDeadline(ReconnectLimit.read(prefs))
+    }
+
+    private fun waitsIndefinitelyForNetwork(limit: Int): Boolean =
+        reconnectPlan != null && limit == ReconnectLimit.UNLIMITED
+
+    private fun updateUnderlayDeadline(limit: Int) {
+        if (waitsIndefinitelyForNetwork(limit)) {
+            mainHandler.removeCallbacks(underlayDeadline)
+        } else if (!mainHandler.hasCallbacks(underlayDeadline)) {
+            mainHandler.postDelayed(underlayDeadline, UNDERLAY_WAIT_MILLIS)
+        }
     }
 
     private fun scheduleReconnect(reason: String, networkChanged: Boolean, now: Long): Boolean {
@@ -563,8 +586,9 @@ internal class SoftEtherVpnService : VpnService() {
         reconnectPlan = plan
         TrafficMeter.useSession("")
         waitForPhysicalLink()
+        val limitDescription = if (limit == ReconnectLimit.UNLIMITED) "unlimited" else limit.toString()
         DiagnosticLog.record("WARN", "RECONNECT",
-            "attempt=$attempt limit=$limit delay_ms=$delay network_changed=$networkChanged\n$reason", currentDiagnosticSessionId)
+            "attempt=$attempt limit=$limitDescription delay_ms=$delay network_changed=$networkChanged\n$reason", currentDiagnosticSessionId)
         updateStatus(pendingReconnectStatus(plan, attempt), ConnectionPhase.CONNECTING)
         monitor.dispatchAfterSettling()
         return true

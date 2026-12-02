@@ -2,13 +2,16 @@
 <resources>
     <string name="pref_auto_reconnect_limit">自动重连上限</string>
     <string name="pref_auto_reconnect_manual">0 次（手动重连）</string>
+    <string name="pref_auto_reconnect_limit_count">重连次数</string>
+    <string name="pref_auto_reconnect_limit_description">填入 0 时手动重连。</string>
+    <string name="pref_auto_reconnect_unlimited">无限次</string>
     <plurals name="pref_auto_reconnect_attempts">
         <item quantity="other">%d 次</item>
     </plurals>
     <string name="pref_auto_reconnect_interval">自动重连间隔</string>
     <string name="pref_auto_reconnect_interval_description">每次自动重连前的等待时间。</string>
     <string name="pref_auto_reconnect_interval_seconds">秒</string>
-    <string name="pref_auto_reconnect_interval_range">请输入 %1$d 至 %2$d 之间的整数。</string>
+    <string name="pref_auto_reconnect_number_range">请输入 %1$d 至 %2$d 之间的整数。</string>
     <string name="pref_auto_reconnect_interval_disabled">%1$s · 自动重连已关闭</string>
     <plurals name="pref_auto_reconnect_interval_value">
         <item quantity="other">%d 秒</item>

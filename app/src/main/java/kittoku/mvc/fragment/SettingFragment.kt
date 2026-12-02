@@ -40,6 +40,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
@@ -122,8 +123,7 @@ internal class SettingFragment : PreferenceFragmentCompat() {
         configureTlsOptions()
         configureRemoteManagement()
         configureAppLanguage()
-        configureReconnectLimit()
-        configureReconnectInterval()
+        configureReconnectPreferences()
         findPreference<ThemePreference>(ThemeSettings.PREFERENCE_KEY)?.setOnPreferenceClickListener {
             startActivity(Intent(requireContext(), ThemeSettingsActivity::class.java))
             true
@@ -212,67 +212,76 @@ internal class SettingFragment : PreferenceFragmentCompat() {
         }
     }
 
-    private fun configureReconnectLimit() {
-        val preference = findPreference<Preference>(ReconnectLimit.KEY) ?: return
-        val prefs = preferenceManager.sharedPreferences ?: return
-        val labels = Array(ReconnectLimit.MAX + 1) { attempts ->
-            if (attempts == 0) getString(R.string.pref_auto_reconnect_manual)
-            else resources.getQuantityString(R.plurals.pref_auto_reconnect_attempts, attempts, attempts)
-        }
-        preference.summary = labels[ReconnectLimit.read(prefs)]
-        preference.setOnPreferenceClickListener {
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.pref_auto_reconnect_limit)
-                .setSingleChoiceItems(labels, ReconnectLimit.read(prefs)) { dialog, attempts ->
-                    prefs.edit().putInt(ReconnectLimit.KEY, attempts).apply()
-                    preference.summary = labels[attempts]
-                    dialog.dismiss()
-                }
-                .setNegativeButton(R.string.action_cancel, null)
-                .show()
-            true
-        }
+    private fun configureReconnectPreferences() {
+        configureReconnectNumber(
+            ReconnectLimit.KEY, ReconnectLimit::read, 0..ReconnectLimit.MAX,
+            R.string.pref_auto_reconnect_limit_count, R.string.pref_auto_reconnect_limit_description,
+            allowUnlimited = true,
+        )
+        configureReconnectNumber(
+            ReconnectInterval.KEY, ReconnectInterval::read, ReconnectInterval.MIN_SECONDS..ReconnectInterval.MAX_SECONDS,
+            R.string.pref_auto_reconnect_interval_seconds, R.string.pref_auto_reconnect_interval_description,
+        )
     }
 
-    private fun configureReconnectInterval() {
-        val preference = findPreference<Preference>(ReconnectInterval.KEY) ?: return
+    private fun configureReconnectNumber(
+        key: String,
+        readValue: (SharedPreferences) -> Int,
+        validRange: IntRange,
+        inputLabel: Int,
+        description: Int,
+        allowUnlimited: Boolean = false,
+    ) {
+        val preference = findPreference<Preference>(key) ?: return
         val prefs = preferenceManager.sharedPreferences ?: return
         preference.setOnPreferenceClickListener {
             val builder = MaterialAlertDialogBuilder(requireContext())
             val context = builder.context
             val padding = (24 * resources.displayMetrics.density).toInt()
-            val validSeconds = ReconnectInterval.MIN_SECONDS..ReconnectInterval.MAX_SECONDS
-            val rangeHint = getString(R.string.pref_auto_reconnect_interval_range, validSeconds.first, validSeconds.last)
+            val rangeHint = getString(R.string.pref_auto_reconnect_number_range, validRange.first, validRange.last)
+            val current = readValue(prefs)
             val input = TextInputEditText(context).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER
-                setText(ReconnectInterval.read(prefs).toString())
+                setText((if (current == ReconnectLimit.UNLIMITED) ReconnectLimit.DEFAULT else current).toString())
                 selectAll()
             }
             val field = TextInputLayout(context, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
-                hint = getString(R.string.pref_auto_reconnect_interval_seconds)
-                helperText = rangeHint
+                hint = getString(inputLabel)
+                if (!allowUnlimited) helperText = rangeHint
                 addView(input, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
+            val unlimited = if (allowUnlimited) MaterialCheckBox(context).apply {
+                setText(R.string.pref_auto_reconnect_unlimited)
+                isChecked = current == ReconnectLimit.UNLIMITED
+                field.isEnabled = !isChecked
+                setOnCheckedChangeListener { _, checked ->
+                    field.isEnabled = !checked
+                    if (checked) field.error = null
+                }
+            } else null
             val content = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
                 setPadding(padding, padding / 2, padding, 0)
                 addView(field, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                unlimited?.let { addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
             }
             val dialog = builder
-                .setTitle(R.string.pref_auto_reconnect_interval)
-                .setMessage(R.string.pref_auto_reconnect_interval_description)
+                .setTitle(preference.title)
+                .setMessage(description)
                 .setView(content)
                 .setNegativeButton(R.string.action_cancel, null)
                 .setPositiveButton(R.string.action_save, null)
                 .create()
             dialog.setOnShowListener {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val seconds = input.text.toString().toIntOrNull()
-                    if (seconds == null || seconds !in validSeconds) {
+                    val value = if (unlimited?.isChecked == true) ReconnectLimit.UNLIMITED
+                        else input.text.toString().toIntOrNull()?.takeIf { it in validRange }
+                    if (value == null) {
                         field.error = rangeHint
                         input.requestFocus()
                         return@setOnClickListener
                     }
-                    prefs.edit().putInt(ReconnectInterval.KEY, seconds).apply()
+                    prefs.edit().putInt(key, value).apply()
                     dialog.dismiss()
                 }
             }
@@ -343,8 +352,14 @@ internal class SettingFragment : PreferenceFragmentCompat() {
     private fun refreshSettingsOptions() {
         val prefs = preferenceManager.sharedPreferences ?: return
         val tun = getStringPrefValue(MvcPreference.BACKEND_MODE, prefs) == "TUN"
+        val reconnectLimit = ReconnectLimit.read(prefs)
+        findPreference<Preference>(ReconnectLimit.KEY)?.summary = when (reconnectLimit) {
+            ReconnectLimit.UNLIMITED -> getString(R.string.pref_auto_reconnect_unlimited)
+            0 -> getString(R.string.pref_auto_reconnect_manual)
+            else -> resources.getQuantityString(R.plurals.pref_auto_reconnect_attempts, reconnectLimit, reconnectLimit)
+        }
         findPreference<Preference>(ReconnectInterval.KEY)?.apply {
-            isEnabled = ReconnectLimit.read(prefs) > 0
+            isEnabled = reconnectLimit != 0
             val seconds = ReconnectInterval.read(prefs)
             val interval = resources.getQuantityString(R.plurals.pref_auto_reconnect_interval_value, seconds, seconds)
             summary = if (isEnabled) interval else getString(R.string.pref_auto_reconnect_interval_disabled, interval)

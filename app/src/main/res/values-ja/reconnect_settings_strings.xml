@@ -2,13 +2,16 @@
 <resources>
     <string name="pref_auto_reconnect_limit">自動再接続の上限</string>
     <string name="pref_auto_reconnect_manual">0 回（手動で再接続）</string>
+    <string name="pref_auto_reconnect_limit_count">再接続の試行回数</string>
+    <string name="pref_auto_reconnect_limit_description">手動で再接続する場合は 0 を入力してください。</string>
+    <string name="pref_auto_reconnect_unlimited">無制限</string>
     <plurals name="pref_auto_reconnect_attempts">
         <item quantity="other">%d 回</item>
     </plurals>
     <string name="pref_auto_reconnect_interval">自動再接続の間隔</string>
     <string name="pref_auto_reconnect_interval_description">自動再接続を試行する前の待ち時間です。</string>
     <string name="pref_auto_reconnect_interval_seconds">秒</string>
-    <string name="pref_auto_reconnect_interval_range">%1$d から %2$d までの整数を入力してください。</string>
+    <string name="pref_auto_reconnect_number_range">%1$d から %2$d までの整数を入力してください。</string>
     <string name="pref_auto_reconnect_interval_disabled">%1$s · 自動再接続はオフ</string>
     <plurals name="pref_auto_reconnect_interval_value">
         <item quantity="other">%d 秒</item>

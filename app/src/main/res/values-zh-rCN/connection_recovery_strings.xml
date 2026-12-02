@@ -5,5 +5,6 @@
     <string name="network_runtime_status_network_switch_waiting">检测到 Wi-Fi 或移动网络切换</string>
     <string name="app_language_japanese">日本語</string>
     <string name="status_automatic_reconnect_attempt">正在自动重连（第 %1$d/%2$d 次）</string>
+    <string name="status_automatic_reconnect_attempt_unlimited">正在自动重连（第 %1$d 次）</string>
     <string name="error_automatic_reconnect_exhausted">已达到自动重连上限（%1$d 次）。%2$s</string>
 </resources>
