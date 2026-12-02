@@ -21,8 +21,8 @@
     },
     {
         "path":  "compat/android_runtime.c",
-        "size":  22004,
-        "sha256":  "7158e77131c969a6d8214a74452bddbca384f413de960223cf92bec3c5706be2"
+        "size":  22222,
+        "sha256":  "486f6e312654686a8eddb1237a114b50351ce3c53df601d8102bec45a05bd351"
     },
     {
         "path":  "compat/include/homevpn_android.h",

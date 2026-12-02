@@ -2,6 +2,8 @@ package kittoku.mvc.service
 
 import kittoku.mvc.nativecore.ManagedSessionLostException
 import kittoku.mvc.nativecore.NativeSessionFailure
+import kittoku.mvc.nativecore.NativeStartupFailure
+import kittoku.mvc.nativecore.NativeStartupStage
 import java.io.IOException
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLHandshakeException
@@ -48,6 +50,15 @@ class ReconnectBudgetTest {
         assertTrue(canReconnectAfter(listOf(SocketTimeoutException()), false, true))
         assertFalse(canReconnectAfter(listOf(NativeSessionFailure(1)), false, false))
         assertFalse(canReconnectAfter(listOf(IOException("local setup failed")), false, true))
+    }
+
+    @Test fun onlyTransientStartupFailuresUseTheReconnectBudget() {
+        for (stage in NativeStartupStage.entries) {
+            val failure = NativeStartupFailure(stage, stage.name)
+            val retryable = stage == NativeStartupStage.DAEMON_BUSY || stage == NativeStartupStage.UNDERLAY_UNAVAILABLE
+            assertEquals(stage.name, retryable, canReconnectAfter(listOf(failure), false, false))
+            assertEquals(stage.name, retryable, canReconnectAfter(listOf(failure), true, true))
+        }
     }
 
     @Test fun explicitTerminationAndTrustFailuresRemainTerminalDuringHandover() {

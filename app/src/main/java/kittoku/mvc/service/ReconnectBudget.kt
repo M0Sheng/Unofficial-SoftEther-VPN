@@ -2,6 +2,7 @@ package kittoku.mvc.service
 
 import kittoku.mvc.nativecore.ManagedSessionLostException
 import kittoku.mvc.nativecore.NativeSessionFailure
+import kittoku.mvc.nativecore.NativeStartupFailure
 import java.io.EOFException
 import java.net.SocketException
 import java.net.SocketTimeoutException
@@ -18,6 +19,8 @@ internal fun canReconnectAfter(causes: List<Throwable>, networkChanged: Boolean,
     if (causes.isEmpty() || causes.any { it is CertificateException || it is SSLException }) return false
     val nativeFailure = causes.filterIsInstance<NativeSessionFailure>().firstOrNull()
     if (nativeFailure != null) return nativeFailure.isTransportFailure() && (networkChanged || recoveryContext)
+    val startupFailure = causes.filterIsInstance<NativeStartupFailure>().firstOrNull()
+    if (startupFailure != null) return startupFailure.stage.canRetry
     return networkChanged || causes.any { it is ManagedSessionLostException } ||
         recoveryContext && causes.any {
             it is SocketException || it is SocketTimeoutException || it is UnknownHostException || it is EOFException

@@ -198,6 +198,7 @@ static int legacy_instances_drained(int directory) {
     if (closedir(entries) != 0 && result == 0) result = -1;
     return result;
 }
+// Return 1 for an active daemon and -1 for a directory or lock inspection failure.
 static int lock_daemon_directory(void) {
     const char *path = getenv("HOMEVPN_DATA_DIR");
     if (path == NULL || path[0] != '/') return -1;
@@ -223,14 +224,16 @@ static int lock_daemon_directory(void) {
     lock.l_whence = SEEK_SET;
     int result;
     do { result = fcntl(fd, F_SETLK, &lock); } while (result != 0 && errno == EINTR);
-    if (result != 0) { close(fd); close(directory); return -1; }
+    if (result != 0) {
+        int lock_error = errno;
+        close(fd);
+        close(directory);
+        return lock_error == EAGAIN || lock_error == EACCES ? 1 : -1;
+    }
     int drained = legacy_instances_drained(directory);
     if (drained != 0) {
-        fputs(drained > 0 ?
-            "homevpn: previous official client instance is still draining; retry required\n" :
-            "homevpn: cannot safely inspect previous official client instance locks\n", stderr);
         close(fd);
-        return -1;
+        return drained;
     }
     daemon_lock_fd = fd;
     return 0;
@@ -273,16 +276,20 @@ static void *watch_owner(void *unused) {
         return NULL;
     }
 }
+static int report_start_failure(const char *stage) {
+    fprintf(stderr, "SoftEther android_start_failed stage=%s\n", stage);
+    return -1;
+}
+
 int homevpn_android_prepare_daemon(void) {
     const char *frame_socket = getenv("HOMEVPN_FRAME_SOCKET");
     if ((frame_socket != NULL) != homevpn_android_rootless_rpc_requested() ||
         (frame_socket != NULL && (geteuid() == 0 || homevpn_android_rootless_rpc_port() == 0))) {
-        fputs("homevpn: invalid rootless management configuration\n", stderr);
-        return -1;
+        return report_start_failure("rootless_configuration");
     }
-    if (daemon_lock_fd < 0 && lock_daemon_directory() != 0) {
-        fputs("homevpn: cannot claim private native daemon lock; another daemon may still be running\n", stderr);
-        return -1;
+    if (daemon_lock_fd < 0) {
+        int lock_result = lock_daemon_directory();
+        if (lock_result != 0) return report_start_failure(lock_result > 0 ? "daemon_busy" : "runtime_directory");
     }
     if (frame_socket != NULL) {
         const char *remote = getenv("HOMEVPN_REMOTE_MANAGEMENT_ENABLED");
@@ -293,27 +300,31 @@ int homevpn_android_prepare_daemon(void) {
             homevpn_android_frame_mac(requested_mac) < 0 ||
             setenv("HOMEVPN_DEFER_STARTUP", "1", 1) != 0 ||
             homevpn_frame_prepare(frame_socket) != 0) {
-            fputs("homevpn: cannot establish private userspace Ethernet channel\n", stderr);
-            return -1;
+            return report_start_failure("frame_channel");
         }
     }
     return homevpn_android_prepare(1);
 }
 int homevpn_android_prepare(int watch_stdin) {
-    if (read_secret() != 0) { fputs("homevpn: private management secret unavailable\n", stderr); return -1; }
-    if (read_remote_hash() != 0) { fputs("homevpn: valid private remote password hash required\n", stderr); return -1; }
+    if (read_secret() != 0) return report_start_failure("management_secret");
+    if (read_remote_hash() != 0) return report_start_failure("remote_password_hash");
     const char *handle = getenv("HOMEVPN_UNDERLYING_NETWORK_HANDLE");
-    if (handle != NULL && handle[0] != '\0') {
+    if (handle != NULL) {
         char *end = NULL;
+        errno = 0;
         unsigned long long value = strtoull(handle, &end, 10);
-        if (end == handle || *end != '\0' || value == 0 || android_setprocnetwork((net_handle_t)value) != 0) {
-            fputs("homevpn: cannot bind the selected underlying network\n", stderr); return -1;
+        if (errno == ERANGE || handle[0] < '0' || handle[0] > '9' || *end != '\0' || value == 0) {
+            return report_start_failure("underlay_binding");
+        }
+        if (android_setprocnetwork((net_handle_t)value) != 0) {
+            // Android netd reports ENONET when the selected network ID no longer exists.
+            return report_start_failure(errno == ENONET ? "underlay_unavailable" : "underlay_binding");
         }
         bound_underlay = (net_handle_t)value;
     }
     if (watch_stdin) {
         pthread_t thread;
-        if (pthread_create(&thread, NULL, watch_owner, NULL) != 0) return -1;
+        if (pthread_create(&thread, NULL, watch_owner, NULL) != 0) return report_start_failure("owner_monitor");
         pthread_detach(thread);
     }
     return 0;

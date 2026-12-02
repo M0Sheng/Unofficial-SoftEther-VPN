@@ -157,8 +157,12 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
             if (!closed.get()) {
                 // Prefer any terminal marker already written by the child before it exited.
                 outputReader.join(NATIVE_ACCOUNT_LOSS_CONFIRMATION_MILLIS)
-                val message = app.getString(R.string.network_runtime_error_tap_client_exit, code)
-                finish(if (managedAccountEstablished) ManagedSessionLostException(message) else IOException(message))
+                if (code == NATIVE_STARTUP_EXIT_CODE) {
+                    finish(NativeStartupStage.UNKNOWN.tapFailure(app))
+                } else {
+                    val message = app.getString(R.string.network_runtime_error_tap_client_exit, code)
+                    finish(if (managedAccountEstablished) ManagedSessionLostException(message) else IOException(message))
+                }
             }
         }, "homevpn-native-wait").also { it.isDaemon = true; it.start() }
         var authenticated = false
@@ -274,6 +278,11 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
     private fun readAccountStatus() = NativeAccountStatus(command("AccountStatusGet home", csv = true))
 
     private fun handleNativeOutput(line: String) {
+        nativeStartupStage(line)?.let { stage ->
+            DiagnosticLog.record("WARN", "NATIVE_STARTUP", "mode=TAP stage=${stage.marker} exit=$NATIVE_STARTUP_EXIT_CODE", config.sessionId)
+            finish(stage.tapFailure(app))
+            return
+        }
         val failure = if (config.autoProvision) nativeSessionFailure(line) else null
         if (failure != null) {
             finish(failure)
@@ -475,6 +484,7 @@ internal class NativeCoreRunner(context: Context, val config: Config, private va
             val safeError = when {
                 !allExited -> NativeCommandException(app.getString(R.string.network_runtime_error_previous_tap_process_alive))
                 error is NativeSessionFailure -> error
+                error is NativeStartupFailure -> error
                 error is PhysicalUnderlayLostException -> error
                 error is ManagedSessionLostException -> error
                 error is IOException -> IOException(sanitize(error.message ?: error.javaClass.simpleName))

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="native_startup_failed">%1$s コアを起動できませんでした。%2$s（終了コード %3$d）。</string>
+    <string name="native_startup_daemon_busy">前回の VPN コアが起動ロックを保持しています</string>
+    <string name="native_startup_runtime_directory">アプリ専用の作業ディレクトリまたは起動ロックにアクセスできません</string>
+    <string name="native_startup_management_secret">ローカル管理用の認証情報を読み取れません</string>
+    <string name="native_startup_remote_password_hash">リモート管理用のパスワードが未設定または無効です</string>
+    <string name="native_startup_underlay_unavailable">起動中に、選択した Wi-Fi またはモバイルネットワークが利用できなくなりました</string>
+    <string name="native_startup_underlay_binding">選択した Wi-Fi またはモバイルネットワークにコアをバインドできません</string>
+    <string name="native_startup_owner_monitor">コアのプロセス監視を開始できません</string>
+    <string name="native_startup_rootless_configuration">ローカル管理の設定が無効です</string>
+    <string name="native_startup_frame_channel">専用のイーサネットチャネルを初期化できません</string>
+    <string name="native_startup_unknown">コアから起動失敗の詳細が報告されませんでした</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="native_startup_failed">%1$s 核心启动失败：%2$s（退出码 %3$d）。</string>
+    <string name="native_startup_daemon_busy">上一个 VPN 核心仍占用本地启动锁</string>
+    <string name="native_startup_runtime_directory">无法访问应用的私有运行目录或启动锁</string>
+    <string name="native_startup_management_secret">无法读取本地管理凭据</string>
+    <string name="native_startup_remote_password_hash">远程管理密码缺失或无效</string>
+    <string name="native_startup_underlay_unavailable">所选 Wi-Fi 或移动网络在启动期间变得不可用</string>
+    <string name="native_startup_underlay_binding">核心无法绑定所选的 Wi-Fi 或移动网络</string>
+    <string name="native_startup_owner_monitor">无法启动核心的进程监控</string>
+    <string name="native_startup_rootless_configuration">本地管理配置无效</string>
+    <string name="native_startup_frame_channel">无法初始化私有以太网通道</string>
+    <string name="native_startup_unknown">核心未报告具体启动原因</string>
+</resources>

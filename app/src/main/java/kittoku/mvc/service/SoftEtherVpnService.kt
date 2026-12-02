@@ -28,6 +28,8 @@ import kittoku.mvc.control.TrafficMeter
 import kittoku.mvc.control.NativeSessionController
 import kittoku.mvc.nativecore.NativeAuthMode
 import kittoku.mvc.nativecore.NativeSessionFailure
+import kittoku.mvc.nativecore.NativeStartupFailure
+import kittoku.mvc.nativecore.NativeStartupStage
 import kittoku.mvc.nativecore.softEtherErrorMessage
 import kittoku.mvc.network.PhysicalUnderlayLostException
 import kittoku.mvc.network.PhysicalUnderlayMonitor
@@ -395,7 +397,8 @@ internal class SoftEtherVpnService : VpnService() {
 
     private fun couldBeLinkFailure(error: Throwable?): Boolean =
         error is IOException ||
-            (error is NativeSessionFailure && error.isTransportFailure())
+            (error is NativeSessionFailure && error.isTransportFailure()) ||
+            (error is NativeStartupFailure && error.stage == NativeStartupStage.UNDERLAY_UNAVAILABLE)
 
     private fun finishSession(error: Throwable?) {
         val endedBridge = currentBridge
